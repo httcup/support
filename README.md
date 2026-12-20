@@ -29,6 +29,7 @@ var WEBHOOK = 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=你的KEY';
 - 企业微信 Webhook 接口不返回 CORS 响应头，所以页面用 `fetch(..., { mode: 'no-cors' })` + `Content-Type: text/plain` 发出「简单请求」，服务端照常解析 JSON 并推送消息
 - 由于响应是不透明的，浏览器读不到 `errcode`，页面只能确认「请求已提交」；如果群里没收到，请检查 Webhook 是否失效、机器人是否被移出群
 - 文本消息上限 2048 字节（UTF-8，一个汉字约 3 字节），页面会实时统计并拦截超长内容
+- 发送频率限制：同一浏览器任意 1 分钟内最多发送 10 条，达到上限后按钮会显示倒计时，冷却结束自动恢复（计时记录同样只存在本机 localStorage，刷新页面不会重置；清理浏览器数据即可重置，属于前端层面的防误触/防连点限制）
 
 ## 安全提醒
 

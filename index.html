@@ -220,13 +220,16 @@
   var MAX_BYTES = 2048;          // 企业微信 text 消息上限 2048 字节
   var STORAGE_KEY = 'wecom-note:recent';
   var MAX_RECENT = 12;
+  var SEND_LOG_KEY = 'wecom-note:sendlog';
+  var RATE_LIMIT = 10;            // 1 分钟内最多发送条数
+  var RATE_WINDOW = 60 * 1000;
 
   var $ = function (id) { return document.getElementById(id); };
   var msg = $('msg'), count = $('count'), field = $('field'), contact = $('contact');
   var sendBtn = $('send'), sendLabel = $('sendLabel');
   var list = $('list'), empty = $('empty'), clearBtn = $('clear');
   var toast = $('toast');
-  var sending = false, toastTimer = null;
+  var sending = false, toastTimer = null, rateBlockedShown = false;
 
   // 显示平台对应的快捷键
   if (/Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent)) $('modKey').textContent = '⌘';
@@ -260,17 +263,69 @@
   var BASE_BYTES = byteLength(buildMessage('', '', new Date(2020, 0, 1, 0, 0, 0)));
   var LIMIT_BYTES = MAX_BYTES - BASE_BYTES;
 
+  // ---- 发送频率限制：任意 1 分钟内最多 RATE_LIMIT 条 ----
+  var memLog = [];
+  function loadLog() {
+    var raw = null, arr;
+    try { raw = localStorage.getItem(SEND_LOG_KEY); } catch (e) {}
+    if (raw === null || raw === undefined) {
+      arr = memLog.slice();
+    } else {
+      try { arr = JSON.parse(raw); } catch (e) { arr = []; }
+    }
+    if (!Array.isArray(arr)) arr = [];
+    var cutoff = Date.now() - RATE_WINDOW;
+    return arr.filter(function (t) { return typeof t === 'number' && t > cutoff; }).sort(function (a, b) { return a - b; });
+  }
+  function saveLog(arr) {
+    memLog = arr.slice();
+    try { localStorage.setItem(SEND_LOG_KEY, JSON.stringify(memLog)); } catch (e) {}
+  }
+  function pruneLog() {
+    var arr = loadLog();          // loadLog 已剔除窗口外的记录
+    if (arr.length !== memLog.length) saveLog(arr);
+    return arr;
+  }
+  function recordSend(ts) {
+    var arr = loadLog();
+    arr.push(ts);
+    saveLog(arr);
+  }
+  // 返回 { count: 窗口内已发条数, waitSec: 还需等待的秒数（0 表示可发） }
+  function rateInfo(now) {
+    var arr = loadLog();
+    if (arr.length < RATE_LIMIT) return { count: arr.length, waitSec: 0 };
+    // 最近第 RATE_LIMIT 条（从末尾数）滑出窗口后才可再发
+    var releaseAt = arr[arr.length - RATE_LIMIT] + RATE_WINDOW;
+    var ms = releaseAt - now;
+    return { count: arr.length, waitSec: ms > 0 ? Math.ceil(ms / 1000) : 0 };
+  }
+
   function refresh() {
     var text = msg.value;
     var total = byteLength(buildMessage(text.trim(), contact.value.trim(), new Date()));
     var used = Math.max(0, total - BASE_BYTES);
     var over = total > MAX_BYTES;
+    var rate = rateInfo(Date.now());
+    var blocked = rate.waitSec > 0;
     count.textContent = used + ' / ' + LIMIT_BYTES;
     count.classList.toggle('over', over);
     field.classList.toggle('over', over);
-    sendBtn.disabled = sending || text.trim().length === 0 || over;
+    sendBtn.disabled = sending || text.trim().length === 0 || over || blocked;
+    sendBtn.title = blocked ? '发送过于频繁，请 ' + rate.waitSec + ' 秒后再试' : '';
+    if (!sending) {
+      sendLabel.textContent = blocked ? '发送过于频繁，' + rate.waitSec + 's 后可再发' : '发送';
+    }
+    if (blocked) rateBlockedShown = true;
     autosize();
   }
+
+  // 有冷却时每秒刷新按钮上的倒计时
+  setInterval(function () {
+    var rate = rateInfo(Date.now());
+    if (rate.waitSec > 0) { refresh(); }
+    else if (rateBlockedShown) { rateBlockedShown = false; refresh(); }
+  }, 500);
 
   function showToast(type, text) {
     var icon = type === 'ok'
@@ -345,6 +400,12 @@
       showToast('err', '内容超过 ' + MAX_BYTES + ' 字节上限');
       return;
     }
+    var rate = rateInfo(Date.now());
+    if (rate.waitSec > 0) {
+      showToast('err', '发送过于频繁，请 ' + rate.waitSec + ' 秒后再试');
+      refresh();
+      return;
+    }
 
     sending = true;
     sendBtn.classList.add('loading');
@@ -363,13 +424,15 @@
       sendBtn.classList.remove('loading');
       sendLabel.textContent = '发送';
       if (ok) {
+        recordSend(now.getTime());
         var arr = loadRecent();
         arr.unshift({ text: text, contact: contactVal, ts: now.getTime() });
         saveRecent(arr);
         render();
         msg.value = '';
         contact.value = '';
-        showToast('ok', '已发送到企业微信');
+        var left = RATE_LIMIT - rateInfo(Date.now()).count;
+        showToast('ok', left > 0 ? '已发送到企业微信' : '已发送到企业微信（本分钟 10 条已用完）');
       } else {
         showToast('err', '发送失败，请检查网络后重试');
       }
@@ -406,6 +469,7 @@
     render();
   });
 
+  pruneLog();
   render();
   refresh();
   setTimeout(function () { if (window.matchMedia('(pointer:fine)').matches) msg.focus(); }, 60);

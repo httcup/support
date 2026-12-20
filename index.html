@@ -256,11 +256,16 @@
            '发送时间：' + formatTime(date);
   }
 
+  // 模板固定开销（标题、字段名、时间格式、未填写占位），用于让计数从 0 开始
+  var BASE_BYTES = byteLength(buildMessage('', '', new Date(2020, 0, 1, 0, 0, 0)));
+  var LIMIT_BYTES = MAX_BYTES - BASE_BYTES;
+
   function refresh() {
     var text = msg.value;
-    var bytes = byteLength(buildMessage(text.trim(), contact.value.trim(), new Date()).trim());
-    var over = bytes > MAX_BYTES;
-    count.textContent = bytes + ' / ' + MAX_BYTES;
+    var total = byteLength(buildMessage(text.trim(), contact.value.trim(), new Date()));
+    var used = Math.max(0, total - BASE_BYTES);
+    var over = total > MAX_BYTES;
+    count.textContent = used + ' / ' + LIMIT_BYTES;
     count.classList.toggle('over', over);
     field.classList.toggle('over', over);
     sendBtn.disabled = sending || text.trim().length === 0 || over;

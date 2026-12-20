@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07C160">
+<title>群留言 · 推送到企业微信</title>
+<style>
+  :root{
+    --green:#07C160;
+    --green-dark:#06AD56;
+    --green-soft:#E8F8EF;
+    --text:#111827;
+    --text-2:#4B5563;
+    --text-3:#9CA3AF;
+    --line:#E5E7EB;
+    --bg:#F3F5F8;
+    --card:#FFFFFF;
+    --red:#EF4444;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    margin:0;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    color:var(--text);
+    background:
+      radial-gradient(900px 420px at 50% -180px, rgba(7,193,96,.16), transparent 70%),
+      var(--bg);
+    min-height:100dvh;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    padding:clamp(16px,4vh,56px) 16px 32px;
+  }
+  .wrap{width:100%;max-width:560px}
+
+  /* 顶部标题 */
+  .brand{display:flex;align-items:center;gap:12px;justify-content:center;margin-bottom:22px}
+  .logo{
+    width:44px;height:44px;border-radius:14px;flex:none;
+    background:linear-gradient(145deg,#16D97A,var(--green) 55%,#059B4D);
+    display:grid;place-items:center;
+    box-shadow:0 8px 20px -6px rgba(7,193,96,.55);
+  }
+  .logo svg{width:24px;height:24px;color:#fff}
+  .brand h1{font-size:20px;font-weight:650;margin:0;letter-spacing:.2px}
+  .brand p{margin:2px 0 0;font-size:12.5px;color:var(--text-3)}
+
+  /* 卡片 */
+  .card{
+    background:var(--card);
+    border:1px solid rgba(17,24,39,.06);
+    border-radius:22px;
+    box-shadow:0 1px 2px rgba(17,24,39,.04),0 18px 40px -18px rgba(17,24,39,.18);
+    padding:18px 18px 16px;
+  }
+  .field{position:relative;border:1.5px solid var(--line);border-radius:16px;background:#FAFAFB;transition:border-color .18s,box-shadow .18s,background .18s}
+  .field:focus-within{border-color:var(--green);background:#fff;box-shadow:0 0 0 4px rgba(7,193,96,.12)}
+  .field.over{border-color:var(--red);box-shadow:0 0 0 4px rgba(239,68,68,.12)}
+  textarea{
+    display:block;width:100%;min-height:132px;max-height:320px;resize:none;
+    border:0;outline:none;background:transparent;
+    padding:14px 16px 6px;
+    font:inherit;font-size:16px;line-height:1.65;color:var(--text);
+  }
+  textarea::placeholder{color:var(--text-3)}
+  .meta{display:flex;align-items:center;justify-content:space-between;padding:4px 14px 10px 16px;font-size:12px;color:var(--text-3)}
+  .count{font-variant-numeric:tabular-nums}
+  .count.over{color:var(--red);font-weight:600}
+  .tip{white-space:nowrap}
+  .tip kbd{
+    font-family:inherit;font-size:11px;padding:1px 6px;border-radius:6px;
+    border:1px solid var(--line);background:#fff;color:var(--text-2);margin:0 1px;
+  }
+  @media (hover:none){.tip{display:none}}
+
+  /* 发送按钮 */
+  .actions{display:flex;align-items:center;gap:12px;margin-top:14px}
+  .btn{
+    flex:1;height:50px;border:0;border-radius:15px;cursor:pointer;
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    font:inherit;font-size:16px;font-weight:600;letter-spacing:.5px;color:#fff;
+    background:linear-gradient(180deg,#0ACB67,var(--green));
+    box-shadow:0 10px 22px -10px rgba(7,193,96,.75),inset 0 1px 0 rgba(255,255,255,.22);
+    transition:transform .12s,box-shadow .18s,opacity .18s,filter .18s;
+    user-select:none;
+  }
+  .btn svg{width:19px;height:19px}
+  .btn:hover:not(:disabled){filter:brightness(1.03);box-shadow:0 12px 26px -10px rgba(7,193,96,.85),inset 0 1px 0 rgba(255,255,255,.22)}
+  .btn:active:not(:disabled){transform:translateY(1px) scale(.995)}
+  .btn:disabled{cursor:not-allowed;opacity:.42;box-shadow:none;filter:grayscale(.15)}
+  .btn:focus-visible{outline:2px solid var(--green-dark);outline-offset:2px}
+  .btn.loading{pointer-events:none;opacity:.85}
+  .btn .spinner{
+    width:18px;height:18px;border-radius:50%;
+    border:2px solid rgba(255,255,255,.35);border-top-color:#fff;
+    animation:spin .7s linear infinite;display:none;
+  }
+  .btn.loading .spinner{display:block}
+  .btn.loading .ico{display:none}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* 轻提示 */
+  .toast{
+    position:fixed;left:50%;bottom:32px;transform:translate(-50%,16px);
+    display:flex;align-items:center;gap:8px;
+    padding:11px 18px;border-radius:999px;
+    background:rgba(17,24,39,.9);color:#fff;font-size:14px;font-weight:500;
+    box-shadow:0 14px 34px -12px rgba(0,0,0,.45);
+    opacity:0;pointer-events:none;transition:opacity .22s,transform .22s;
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    max-width:calc(100vw - 32px);z-index:10;
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  .toast svg{width:17px;height:17px;flex:none}
+  .toast.ok svg{color:#34D399}
+  .toast.err{background:rgba(185,28,28,.94)}
+
+  /* 最近发送 */
+  .recent{margin-top:22px}
+  .recent-head{display:flex;align-items:center;justify-content:space-between;padding:0 4px;margin-bottom:8px;font-size:12.5px;color:var(--text-3)}
+  .clear{border:0;background:none;color:var(--text-3);font:inherit;font-size:12.5px;cursor:pointer;padding:4px 6px;border-radius:8px}
+  .clear:hover{color:var(--text-2);background:rgba(17,24,39,.05)}
+  .list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+  .item{
+    display:flex;align-items:flex-start;gap:10px;
+    background:rgba(255,255,255,.78);border:1px solid rgba(17,24,39,.06);border-radius:14px;
+    padding:11px 14px;font-size:14px;line-height:1.55;color:var(--text-2);
+    animation:in .22s ease both;
+  }
+  @keyframes in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+  .item .dot{width:7px;height:7px;border-radius:50%;background:var(--green);margin-top:7px;flex:none;box-shadow:0 0 0 3px var(--green-soft)}
+  .item .body{flex:1;min-width:0}
+  .item .content{white-space:pre-wrap;word-break:break-word;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .item time{display:block;margin-top:3px;font-size:11.5px;color:var(--text-3)}
+  .empty{text-align:center;font-size:13px;color:var(--text-3);padding:18px 0 6px;border:1px dashed var(--line);border-radius:14px}
+
+  footer{margin-top:26px;text-align:center;font-size:12px;color:var(--text-3);line-height:1.8}
+  footer a{color:var(--text-3);text-decoration:none;border-bottom:1px solid rgba(156,163,175,.4)}
+  footer a:hover{color:var(--text-2)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20.5 11.5a8.2 8.2 0 0 1-11.9 7.3L3.5 20l1.3-4.7A8.2 8.2 0 1 1 20.5 11.5Z"/>
+        <path d="M8.5 10.5h7M8.5 14h4.2"/>
+      </svg>
+    </div>
+    <div>
+      <h1>群留言</h1>
+      <p>写点什么，发送后直接推送到企业微信群</p>
+    </div>
+  </div>
+
+  <main class="card">
+    <div class="field" id="field">
+      <label for="msg" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">留言内容</label>
+      <textarea id="msg" placeholder="在这里输入要推送到群里的内容…" maxlength="4000" autocomplete="off" spellcheck="false"></textarea>
+      <div class="meta">
+        <span class="tip">按 <kbd id="modKey">Ctrl</kbd> + <kbd>Enter</kbd> 快速发送</span>
+        <span class="count" id="count">0 / 2048</span>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="btn" id="send" type="button" disabled>
+        <span class="spinner" aria-hidden="true"></span>
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21.5 3.5 10.8 14.2M21.5 3.5l-6.6 17.3-4.1-6.6-6.6-4.1L21.5 3.5Z"/>
+        </svg>
+        <span id="sendLabel">发送</span>
+      </button>
+    </div>
+  </main>
+
+  <section class="recent" aria-live="polite">
+    <div class="recent-head">
+      <span>最近发送</span>
+      <button class="clear" id="clear" type="button" hidden>清空记录</button>
+    </div>
+    <ul class="list" id="list"></ul>
+    <div class="empty" id="empty">还没有发送记录，发一条试试吧</div>
+  </section>
+
+  <footer>
+    消息由企业微信群机器人 Webhook 推送<br>
+    <a href="https://github.com/httcup/wecom-note" target="_blank" rel="noopener">httcup/wecom-note</a>
+  </footer>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  // 企业微信群机器人 Webhook（可在仓库的 index.html 中替换为自己的 key）
+  var WEBHOOK = 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=42a1a9e9-798c-437d-ae1a-ff2f3dc8e39b';
+  var MAX_BYTES = 2048;          // 企业微信 text 消息上限 2048 字节
+  var STORAGE_KEY = 'wecom-note:recent';
+  var MAX_RECENT = 12;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var msg = $('msg'), count = $('count'), field = $('field');
+  var sendBtn = $('send'), sendLabel = $('sendLabel');
+  var list = $('list'), empty = $('empty'), clearBtn = $('clear');
+  var toast = $('toast');
+  var sending = false, toastTimer = null;
+
+  // 显示平台对应的快捷键
+  if (/Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent)) $('modKey').textContent = '⌘';
+
+  function byteLength(str) {
+    if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(str).length;
+    return unescape(encodeURIComponent(str)).length;
+  }
+
+  function autosize() {
+    msg.style.height = 'auto';
+    msg.style.height = Math.min(msg.scrollHeight, 320) + 'px';
+  }
+
+  function refresh() {
+    var text = msg.value;
+    var bytes = byteLength(text.trim());
+    var over = bytes > MAX_BYTES;
+    count.textContent = bytes + ' / ' + MAX_BYTES;
+    count.classList.toggle('over', over);
+    field.classList.toggle('over', over);
+    sendBtn.disabled = sending || text.trim().length === 0 || over;
+    autosize();
+  }
+
+  function showToast(type, text) {
+    var icon = type === 'ok'
+      ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>'
+      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4.5M12 16h.01"/></svg>';
+    toast.className = 'toast ' + type;
+    toast.innerHTML = icon + '<span></span>';
+    toast.querySelector('span').textContent = text;
+    // 强制回流以便重复触发动画
+    void toast.offsetWidth;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast.classList.remove('show'); }, 2600);
+  }
+
+  function loadRecent() {
+    try {
+      var arr = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      return Array.isArray(arr) ? arr.filter(function (x) { return x && typeof x.text === 'string'; }) : [];
+    } catch (e) { return []; }
+  }
+  function saveRecent(arr) {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(arr.slice(0, MAX_RECENT))); } catch (e) {}
+  }
+
+  function timeText(ts) {
+    var d = new Date(ts), now = new Date();
+    var pad = function (n) { return n < 10 ? '0' + n : '' + n; };
+    var hm = pad(d.getHours()) + ':' + pad(d.getMinutes());
+    var sameDay = d.toDateString() === now.toDateString();
+    if (sameDay) return '今天 ' + hm;
+    return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + hm;
+  }
+
+  function render() {
+    var arr = loadRecent();
+    list.innerHTML = '';
+    if (!arr.length) {
+      empty.hidden = false;
+      clearBtn.hidden = true;
+      return;
+    }
+    empty.hidden = true;
+    clearBtn.hidden = false;
+    arr.forEach(function (item) {
+      var li = document.createElement('li');
+      li.className = 'item';
+      var dot = document.createElement('span'); dot.className = 'dot';
+      var body = document.createElement('div'); body.className = 'body';
+      var content = document.createElement('div'); content.className = 'content';
+      content.textContent = item.text;
+      var time = document.createElement('time');
+      time.textContent = timeText(item.ts);
+      body.appendChild(content); body.appendChild(time);
+      li.appendChild(dot); li.appendChild(body);
+      list.appendChild(li);
+    });
+  }
+
+  function send() {
+    if (sending) return;
+    var text = msg.value.trim();
+    if (!text) return;
+    if (byteLength(text) > MAX_BYTES) {
+      showToast('err', '内容超过 ' + MAX_BYTES + ' 字节上限');
+      return;
+    }
+
+    sending = true;
+    sendBtn.classList.add('loading');
+    sendBtn.disabled = true;
+    sendLabel.textContent = '发送中…';
+
+    var payload = JSON.stringify({ msgtype: 'text', text: { content: text } });
+
+    // 企业微信接口不返回 CORS 头，因此用 no-cors + text/plain 发送简单请求（可避免预检，服务端正常解析 JSON）。
+    // 响应是不透明的，浏览器无法读取 errcode；只要 fetch 未 reject 即视为已提交。
+    var finish = function (ok) {
+      sending = false;
+      sendBtn.classList.remove('loading');
+      sendLabel.textContent = '发送';
+      if (ok) {
+        var arr = loadRecent();
+        arr.unshift({ text: text, ts: Date.now() });
+        saveRecent(arr);
+        render();
+        msg.value = '';
+        showToast('ok', '已发送到企业微信');
+      } else {
+        showToast('err', '发送失败，请检查网络后重试');
+      }
+      refresh();
+      if (ok) msg.focus();
+    };
+
+    fetch(WEBHOOK, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+      body: payload
+    }).then(function () {
+      setTimeout(function () { finish(true); }, 450);
+    }).catch(function () {
+      finish(false);
+    });
+  }
+
+  msg.addEventListener('input', refresh);
+  msg.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      send();
+    }
+  });
+  sendBtn.addEventListener('click', send);
+  clearBtn.addEventListener('click', function () {
+    saveRecent([]);
+    render();
+  });
+
+  render();
+  refresh();
+  setTimeout(function () { if (window.matchMedia('(pointer:fine)').matches) msg.focus(); }, 60);
+})();
+</script>
+</body>
+</html>

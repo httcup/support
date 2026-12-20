@@ -1,10 +1,10 @@
-# 群留言 · wecom-note
+# 投稿 · support
 
 一个极简的留言页：输入文字，点击发送，内容就会通过**企业微信群机器人 Webhook** 推送到群里。
 
 ## 在线体验
 
-https://httcup.github.io/wecom-note/
+https://httcup.github.io/support/
 
 ## 使用
 
